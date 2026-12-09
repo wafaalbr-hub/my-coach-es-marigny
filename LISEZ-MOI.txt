@@ -1,0 +1,2 @@
+MY COACH V2 — ES MARIGNY
+Publier uniquement les fichiers de ce ZIP sur un hébergement HTTPS (ex. GitHub Pages). Ouvrir dans Safari puis Partager > Sur l’écran d’accueil. Dans Réglages, importer le fichier Configuration_privee_ES_Marigny.json fourni séparément. Ne jamais publier ce fichier privé. Importer une configuration remplace les données locales : exporter avant toute restauration. Version locale, sans comptes ni synchronisation. Tester avec données fictives avant utilisation réelle.
