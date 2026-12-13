@@ -109,7 +109,77 @@ const home43=views.Accueil;views.Accueil=()=>home43().replace('V4.2','V4.3');
 
 
 let orgOpen=false, orgPlan=s.plateauPlan||null;
-function orgGenerate(){let names=$('orgNames').value.split(/\n/).map(x=>x.trim()).filter(Boolean),start=$('orgStart').value,d=+$('orgDur').value,g=+$('orgGap').value,k=+$('orgFields').value;if(names.length<2||names.length>24||new Set(names).size!==names.length||!start||!Number.isInteger(d)||d<1||!Number.isInteger(g)||g<0||!Number.isInteger(k)||k<1||k>12)return alert('Vérifier les équipes (2 à 24 noms distincts), les terrains et les durées.');let a=[...names];if(a.length%2)a.push(null);let rounds=[],m=Number(start.slice(0,2))*60+Number(start.slice(3));for(let r=0;r<a.length-1;r++){let games=[];for(let i=0;i<a.length/2;i++)if(a[i]!==null&&a[a.length-1-i]!==null)games.push([a[i],a[a.length-1-i]]);for(let j=0;j<games.length;j+=k){let matches=games.slice(j,j+k),playing=matches.flat();rounds.push({start:m,end:m+d,matches,rest:names.filter(n=>!playing.includes(n))});m+=d+g}a=[a[0],a[a.length-1],...a.slice(1,-1)]}orgPlan={names,start,d,g,k,rounds,showTime:orgPlan?.showTime!==false,title:orgTitle()};s.plateauPlan=orgPlan;save();render()}
+function orgDistribute(names,rounds,k){
+ if(k===1)return
+ const counts=new Map(names.map(n=>[n,Array(k).fill(0)]))
+ let missing=names.length*k,seed=91
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ function change(pair,j,d){
+   for(const name of pair||[]){
+     const row=counts.get(name)
+     if(!row[j])missing--
+     row[j]+=d
+     if(!row[j])missing++
+   }
+ }
+ for(const r of rounds){
+   while(r.matches.length<k)r.matches.push(null)
+   r.matches.forEach((pair,j)=>change(pair,j,1))
+ }
+ function swap(m,a,b){
+   change(m[a],a,-1);change(m[b],b,-1)
+   ;[m[a],m[b]]=[m[b],m[a]]
+   change(m[a],a,1);change(m[b],b,1)
+ }
+ // Exchange fields within a slot, preserving opponents and rest periods.
+ let best=missing,layout=rounds.map(r=>r.matches.slice())
+ const target=Math.max(0,names.length*(k-names.length+1),names.length%2&&k===names.length-1?(names.length-1)/2:0)
+ for(let t=0;t<60000&&best>target;t++){
+   const m=rounds[Math.floor(random()*rounds.length)].matches
+   const a=Math.floor(random()*k),b=Math.floor(random()*k)
+   if(a===b||(!m[a]&&!m[b]))continue
+   const before=missing
+   swap(m,a,b)
+   const heat=.65*(1-(t%10000)/10000)
+   if(missing>before&&random()>Math.exp((before-missing)/heat))swap(m,a,b)
+   if(missing<best){
+     best=missing
+     layout=rounds.map(r=>r.matches.slice())
+   }
+ }
+ rounds.forEach((r,i)=>r.matches=layout[i])
+ if(best<=target||k>names.length-1||(names.length%2&&k===names.length-1))return
+ // A one-factorization of the even-sized group covers every field.
+ // For odd sizes, give the remaining team one match on each field first.
+ const extra=names.length%2
+ let group=names.slice(extra),slots=[]
+ function place(pair,field){
+   let slot=slots.find(r=>!r.matches[field]&&pair.every(n=>r.rest.includes(n)))
+   if(!slot){
+     slot={matches:Array(k).fill(null),rest:names.slice()}
+     slots.push(slot)
+   }
+   slot.matches[field]=pair
+   slot.rest=slot.rest.filter(n=>!pair.includes(n))
+ }
+ for(let i=0;i<group.length-1;i++){
+   for(let j=0;j<group.length/2;j++)place([group[j],group.at(-1-j)],i%k)
+   group=[group[0],group.at(-1),...group.slice(1,-1)]
+ }
+ if(extra)group.forEach((name,i)=>place([names[0],name],i%k))
+ const start=rounds[0].start,duration=rounds[0].end-start,step=rounds[1].start-start
+ slots.forEach((r,i)=>{r.start=start+i*step;r.end=r.start+duration})
+ rounds.splice(0,rounds.length,...slots)
+}
+function orgCoverage(){
+ const {names,rounds,k}=orgPlan
+ const seen=new Map(names.map(n=>[n,new Set()]))
+ for(const r of rounds)r.matches.forEach((pair,j)=>pair?.forEach(n=>seen.get(n).add(j)))
+ const gaps=names.filter(n=>seen.get(n).size<k)
+ if(!gaps.length)return '✓ Chaque équipe joue sur tous les terrains.'+(rounds.length>orgPlan.initialSlots?' Rotations supplémentaires pour couvrir tous les terrains : '+(rounds.length-orgPlan.initialSlots)+'.':'')
+ return 'Terrains non couverts par équipe · '+gaps.map(n=>esc(n)+' (T'+Array.from({length:k},(_,i)=>i).filter(i=>!seen.get(n).has(i)).map(i=>i+1).join(', T')+')').join(' · ')
+}
+function orgGenerate(){let names=$('orgNames').value.split(/\n/).map(x=>x.trim()).filter(Boolean),start=$('orgStart').value,d=+$('orgDur').value,g=+$('orgGap').value,k=+$('orgFields').value;if(names.length<2||names.length>24||new Set(names).size!==names.length||!start||!Number.isInteger(d)||d<1||!Number.isInteger(g)||g<0||!Number.isInteger(k)||k<1||k>12)return alert('Vérifier les équipes (2 à 24 noms distincts), les terrains et les durées.');let a=[...names];if(a.length%2)a.push(null);let rounds=[],m=Number(start.slice(0,2))*60+Number(start.slice(3));for(let r=0;r<a.length-1;r++){let games=[];for(let i=0;i<a.length/2;i++)if(a[i]!==null&&a[a.length-1-i]!==null)games.push([a[i],a[a.length-1-i]]);for(let j=0;j<games.length;j+=k){let matches=games.slice(j,j+k),playing=matches.flat();rounds.push({start:m,end:m+d,matches,rest:names.filter(n=>!playing.includes(n))});m+=d+g}a=[a[0],a[a.length-1],...a.slice(1,-1)]}const initialSlots=rounds.length;orgDistribute(names,rounds,k);orgPlan={initialSlots,names,start,d,g,k,rounds,showTime:orgPlan?.showTime!==false,title:orgTitle()};s.plateauPlan=orgPlan;save();render()}
 function orgTitle(){return ($('orgTitle')?.value??orgPlan?.title??'PLATEAU FOOTBALL').trim()||'PLATEAU FOOTBALL'}
 function orgSaveTitle(){if(orgPlan){orgPlan.title=orgTitle();s.plateauPlan=orgPlan;save()}}
 function orgTime(m){return String(Math.floor(m/60)%24).padStart(2,'0')+'h'+String(m%60).padStart(2,'0')+(m>=1440?' (+1j)':'')}
@@ -118,6 +188,7 @@ function orgCSV(){let csv='\uFEFF'+orgRows().map(r=>r.map(v=>'"'+String(v).repla
 function orgPrint(){let w=window.open('','_blank');if(!w)return alert('Autoriser les fenêtres pour imprimer.');w.document.write('<html><head><title>Planning du plateau</title><style>@page{size:landscape}body{font:14px Arial;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{padding:10px;border:1px solid #ccc}th{background:#a91e2e;color:white}</style></head><body><h1>'+esc(orgTitle())+'</h1>'+orgTable()+'</body></html>');w.document.close();w.focus();w.print()}
 function orgPreview(){
  const panel=$('orgPreview'),left=panel.scrollLeft
+ $('orgCoverage').innerHTML=orgCoverage()
  panel.innerHTML=orgTable(true)
  panel.scrollLeft=left
  save()
@@ -135,7 +206,7 @@ function orgMove(i,delta){
 }
 function orgSwap(i,j,k){
  const matches=orgPlan.rounds[i].matches
- if(!matches[j]||!matches[k])return
+ if(!matches[j]||k<0||k>=matches.length)return
  ;[matches[j],matches[k]]=[matches[k],matches[j]]
  orgPreview()
 }
@@ -192,7 +263,7 @@ function orgPDF(){
  const resources=`<< /Font << /F2 ${bold} 0 R >> >>`
  const ap=add(`<< /Type /XObject /Subtype /Form /BBox [0 0 782 ${hh}] /Resources ${resources} /Length ${appearance.length} >>\nstream\n${appearance}\nendstream`)
  for(let [page,batch] of batches.entries()){let c=[];const rect=(x,y,w,h,col)=>c.push(`${col} rg ${x} ${H-y-h} ${w} ${h} re f`);const txt=(x,y,t,z=11,b=false,col='0.12 0.13 0.16')=>c.push(`BT /${b?'F2':'F1'} ${z} Tf ${col} rg 1 0 0 1 ${x} ${H-y} Tm (${clean(t)}) Tj ET`);
- rect(0,0,W,hh,'0.09 0.10 0.13');rect(0,0,12,hh,'0.72 0.09 0.18');const widget=add('')
+ rect(0,0,W,hh,'0.09 0.10 0.13');rect(0,0,12,hh,'0.72 0.09 0.18');tl.forEach((v,i)=>txt(30,15+tz+i*(tz+3),v,tz,true,'1 1 1'));const widget=add('')
  widgets.push(widget+' 0 R')
  const pageId=add('')
  objs[widget]=`<< /Type /Annot /Subtype /Widget /Parent ${field} 0 R /P ${pageId} 0 R /F 4 /Rect [30 ${H-hh} 812 ${H}] /BS << /W 0 >> /MK << /BG [0.09 0.10 0.13] >> /AP << /N ${ap} 0 R >> >>`
@@ -206,9 +277,9 @@ function orgPDF(){
 function orgDownload(){let u=URL.createObjectURL(orgPDF()),a=document.createElement('a');a.href=u;a.download='ES-Marigny-Planning.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 async function orgShare(){let f=new File([orgPDF()],'ES-Marigny-Planning.pdf',{type:'application/pdf'});if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f],title:orgTitle()});return}catch(e){if(e.name==='AbortError')return}}orgDownload();alert('PDF téléchargé : ouvre-le dans Fichiers puis Partager > WhatsApp.');}
 
-const oldPlateau44=views.Plateaux;views.Plateaux=()=>`<section class="hero"><h2>Organisateur de plateau</h2><p>Toutes les équipes se rencontrent une fois.</p><button onclick="orgOpen=!orgOpen;render()">${orgOpen?'Fermer':'Créer / consulter le planning'}</button></section>${orgOpen?`<section><label>Titre du PDF</label><input id="orgTitle" value="${esc(orgPlan?.title||'PLATEAU FOOTBALL')}" oninput="orgSaveTitle()"><label>Équipes (un nom par ligne)</label><textarea id="orgNames" rows="9" style="width:100%;box-sizing:border-box">${esc((orgPlan?.names||'ABCDEFGHI'.split('')).join('\n'))}</textarea><label>Début</label><input id="orgStart" type="time" value="${orgPlan?.start||'14:00'}"><label>Terrains</label><input id="orgFields" type="number" min="1" max="12" value="${orgPlan?.k||4}"><label>Durée du match (min)</label><input id="orgDur" type="number" min="1" value="${orgPlan?.d||12}"><label>Transition (min)</label><input id="orgGap" type="number" min="0" value="${orgPlan?.g??2}"><button class="primary wide43" onclick="orgGenerate()">Générer le planning</button></section>${orgPlan?`<section><h3>${orgPlan.rounds.length} rotations · Fin ${orgTime(orgPlan.rounds.at(-1).end)}</h3><p>↑ ↓ pour déplacer une rotation. Utilisez « Échanger » pour permuter deux terrains dans une même rotation.</p>
+const oldPlateau44=views.Plateaux;views.Plateaux=()=>`<section class="hero"><h2>Organisateur de plateau</h2><p>Toutes les équipes se rencontrent une fois.</p><button onclick="orgOpen=!orgOpen;render()">${orgOpen?'Fermer':'Créer / consulter le planning'}</button></section>${orgOpen?`<section><label for="orgTitle">Titre du PDF · à personnaliser avant l’export</label><input id="orgTitle" value="${esc(orgPlan?.title||'PLATEAU FOOTBALL')}" oninput="orgSaveTitle()"><label>Équipes (un nom par ligne)</label><textarea id="orgNames" rows="9" style="width:100%;box-sizing:border-box">${esc((orgPlan?.names||'ABCDEFGHI'.split('')).join('\n'))}</textarea><label>Début</label><input id="orgStart" type="time" value="${orgPlan?.start||'14:00'}"><label>Terrains</label><input id="orgFields" type="number" min="1" max="12" value="${orgPlan?.k||4}"><label>Durée du match (min)</label><input id="orgDur" type="number" min="1" value="${orgPlan?.d||12}"><label>Transition (min)</label><input id="orgGap" type="number" min="0" value="${orgPlan?.g??2}"><button class="primary wide43" onclick="orgGenerate()">Générer le planning</button></section>${orgPlan?`<section><h3>${orgPlan.rounds.length} rotations · Fin ${orgTime(orgPlan.rounds.at(-1).end)}</h3><p>↑ ↓ pour déplacer une rotation. Utilisez « Échanger » pour permuter deux terrains dans une même rotation.</p>
 <label><input type="checkbox" id="orgTimeOption" style="width:auto" ${orgPlan.showTime===false?'':'checked'} onchange="orgPlan.showTime=this.checked;orgPreview()"> Afficher les horaires sur le PDF et à l’impression</label>
-<div id="orgPreview" style="overflow-x:auto">${orgTable(true)}</div><div class="actions43"><button onclick="orgCSV()">Exporter CSV</button><button onclick="orgDownload()">↓ Télécharger PDF</button><button onclick="orgShare()">Partager / WhatsApp</button><button onclick="orgPrint()">Imprimer</button></div></section>`:''}`:''}${oldPlateau44()}`;
+<p id="orgCoverage" style="overflow-wrap:anywhere">${orgCoverage()}</p><div id="orgPreview" style="overflow-x:auto">${orgTable(true)}</div><div class="actions43"><button onclick="orgCSV()">Exporter CSV</button><button onclick="orgDownload()">↓ Télécharger PDF</button><button onclick="orgShare()">Partager / WhatsApp</button><button onclick="orgPrint()">Imprimer</button></div></section>`:''}`:''}${oldPlateau44()}`;
 
 save();render();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></html>
