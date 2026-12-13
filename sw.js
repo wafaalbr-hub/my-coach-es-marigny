@@ -1,5 +1,5 @@
 /* My Coach ES Marigny - mise à jour du cache V3.1 */
-const CACHE = 'esm-my-coach-v4.6';
+const CACHE = 'esm-my-coach-v4.8';
 const ROOT = new URL('./', self.location.href);
 const INDEX = new URL('index.html', ROOT).href;
 self.addEventListener('install', event => {
