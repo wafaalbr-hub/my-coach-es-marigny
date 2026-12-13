@@ -109,35 +109,106 @@ const home43=views.Accueil;views.Accueil=()=>home43().replace('V4.2','V4.3');
 
 
 let orgOpen=false, orgPlan=s.plateauPlan||null;
-function orgGenerate(){let names=$('orgNames').value.split(/\n/).map(x=>x.trim()).filter(Boolean),start=$('orgStart').value,d=+$('orgDur').value,g=+$('orgGap').value,k=+$('orgFields').value;if(names.length<2||names.length>24||new Set(names).size!==names.length||!start||!Number.isInteger(d)||d<1||!Number.isInteger(g)||g<0||!Number.isInteger(k)||k<1||k>12)return alert('Vérifier les équipes (2 à 24 noms distincts), les terrains et les durées.');let a=[...names];if(a.length%2)a.push(null);let rounds=[],m=Number(start.slice(0,2))*60+Number(start.slice(3));for(let r=0;r<a.length-1;r++){let games=[];for(let i=0;i<a.length/2;i++)if(a[i]!==null&&a[a.length-1-i]!==null)games.push([a[i],a[a.length-1-i]]);for(let j=0;j<games.length;j+=k){let matches=games.slice(j,j+k),playing=matches.flat();rounds.push({start:m,end:m+d,matches,rest:names.filter(n=>!playing.includes(n))});m+=d+g}a=[a[0],a[a.length-1],...a.slice(1,-1)]}orgPlan={names,start,d,g,k,rounds,title:orgTitle()};s.plateauPlan=orgPlan;save();render()}
-function orgTitle(){return ($('orgTitle')?.value||orgPlan?.title||'PLATEAU FOOTBALL').trim()||'PLATEAU FOOTBALL'}
+function orgGenerate(){let names=$('orgNames').value.split(/\n/).map(x=>x.trim()).filter(Boolean),start=$('orgStart').value,d=+$('orgDur').value,g=+$('orgGap').value,k=+$('orgFields').value;if(names.length<2||names.length>24||new Set(names).size!==names.length||!start||!Number.isInteger(d)||d<1||!Number.isInteger(g)||g<0||!Number.isInteger(k)||k<1||k>12)return alert('Vérifier les équipes (2 à 24 noms distincts), les terrains et les durées.');let a=[...names];if(a.length%2)a.push(null);let rounds=[],m=Number(start.slice(0,2))*60+Number(start.slice(3));for(let r=0;r<a.length-1;r++){let games=[];for(let i=0;i<a.length/2;i++)if(a[i]!==null&&a[a.length-1-i]!==null)games.push([a[i],a[a.length-1-i]]);for(let j=0;j<games.length;j+=k){let matches=games.slice(j,j+k),playing=matches.flat();rounds.push({start:m,end:m+d,matches,rest:names.filter(n=>!playing.includes(n))});m+=d+g}a=[a[0],a[a.length-1],...a.slice(1,-1)]}orgPlan={names,start,d,g,k,rounds,showTime:orgPlan?.showTime!==false,title:orgTitle()};s.plateauPlan=orgPlan;save();render()}
+function orgTitle(){return ($('orgTitle')?.value??orgPlan?.title??'PLATEAU FOOTBALL').trim()||'PLATEAU FOOTBALL'}
 function orgSaveTitle(){if(orgPlan){orgPlan.title=orgTitle();s.plateauPlan=orgPlan;save()}}
 function orgTime(m){return String(Math.floor(m/60)%24).padStart(2,'0')+'h'+String(m%60).padStart(2,'0')+(m>=1440?' (+1j)':'')}
 function orgRows(){let p=orgPlan;return [['Rotation','Horaire',...Array.from({length:p.k},(_,i)=>'Terrain '+(i+1)),'Exempt'],...p.rounds.map((r,i)=>[i+1,orgTime(r.start)+' – '+orgTime(r.end),...Array.from({length:p.k},(_,j)=>r.matches[j]?.join(' – ')||'—'),r.rest.join(', ')||'—'])]}
 function orgCSV(){let csv='\uFEFF'+orgRows().map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');let u=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='planning-plateau.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-function orgPrint(){let w=window.open('','_blank');if(!w)return alert('Autoriser les fenêtres pour imprimer.');w.document.write('<html><head><title>Planning du plateau</title><style>@page{size:landscape}body{font:14px Arial}table{border-collapse:collapse;width:100%}td,th{padding:10px;border:1px solid #ccc}th{background:#a91e2e;color:white}</style></head><body><h1>'+esc(orgTitle())+'</h1>'+orgTable()+'</body></html>');w.document.close();w.focus();w.print()}
-function orgTable(){return '<table style="border-collapse:collapse;width:100%;font-size:13px">'+orgRows().map((r,i)=>'<tr>'+r.map(v=>`<${i?'td':'th'} style="padding:9px;border:1px solid #ddd;${i?'':'background:#a91e2e;color:white'}">${esc(v)}</${i?'td':'th'}>`).join('')+'</tr>').join('')+'</table>'}
+function orgPrint(){let w=window.open('','_blank');if(!w)return alert('Autoriser les fenêtres pour imprimer.');w.document.write('<html><head><title>Planning du plateau</title><style>@page{size:landscape}body{font:14px Arial;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%}td,th{padding:10px;border:1px solid #ccc}th{background:#a91e2e;color:white}</style></head><body><h1>'+esc(orgTitle())+'</h1>'+orgTable()+'</body></html>');w.document.close();w.focus();w.print()}
+function orgPreview(){
+ const panel=$('orgPreview'),left=panel.scrollLeft
+ panel.innerHTML=orgTable(true)
+ panel.scrollLeft=left
+ save()
+}
+function orgMove(i,delta){
+ const rounds=orgPlan.rounds,j=i+delta
+ if(!rounds[j])return
+ // Keep each time slot in place and move the fixtures and byes together.
+ for(const key of ['matches','rest']){
+   const value=rounds[i][key]
+   rounds[i][key]=rounds[j][key]
+   rounds[j][key]=value
+ }
+ orgPreview()
+}
+function orgSwap(i,j,k){
+ const matches=orgPlan.rounds[i].matches
+ if(!matches[j]||!matches[k])return
+ ;[matches[j],matches[k]]=[matches[k],matches[j]]
+ orgPreview()
+}
+function orgTable(edit=false){
+ const p=orgPlan, timed=p.showTime!==false
+ const rows=orgRows()
+ const body=rows.map((row,n)=>{
+   const i=n-1,r=p.rounds[i],tag=n?'td':'th'
+   return '<tr style="break-inside:avoid">'+row.map((v,col)=>{
+     if(col===1&&!timed)return ''
+     let content=esc(v),j=col-2
+     if(r?.matches[j]){
+       content=r.matches[j].map(esc).join('<br><small>contre</small><br>')
+       if(edit&&r.matches.length>1)content+=`<br><select style="width:100%;margin-top:6px" aria-label="Échanger le terrain ${j+1}, rotation ${n}" onchange="orgSwap(${i},${j},Number(this.value))"><option value="${j}">⇄ Échanger</option>${r.matches.map((_,k)=>k===j?'':`<option value="${k}">Terrain ${k+1}</option>`).join('')}</select>`
+     }
+     if(edit&&r&&col===0)content+=`<div style="white-space:nowrap"><button aria-label="Monter la rotation ${n}" onclick="orgMove(${i},-1)" ${i?'':'disabled'}>↑</button><button aria-label="Descendre la rotation ${n}" onclick="orgMove(${i},1)" ${n===p.rounds.length?'disabled':''}>↓</button></div>`
+     return `<${tag} style="padding:${edit?8:4}px;border:1px solid #ddd;${n?'':'background:#a91e2e;color:white'}">${content}</${tag}>`
+   }).join('')+'</tr>'
+ })
+ return `<table style="border-collapse:collapse;width:100%;table-layout:fixed;overflow-wrap:anywhere;text-align:center;font-size:${edit?13:p.k>7?10:12}px;${edit?'min-width:'+(p.k+2+Number(timed))*150+'px':''}"><thead>${body.shift()}</thead><tbody>${body.join('')}</tbody></table>`
+}
 
 function orgPDF(){
- const p=orgPlan, rows=orgRows().slice(1), W=842,H=595, per=10, objs=[null], pages=[];
+ const p=orgPlan, timed=p.showTime!==false, W=842,H=595, objs=[null], pages=[];
  const add=x=>(objs.push(x),objs.length-1), root=add(''), tree=add(''), font=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'), bold=add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
  const clean=x=>String(x).replace(/[–—]/g,'-').replace(/[^\x20-\x7e\xa0-\xff]/g,'?').replace(/[\\()]/g,'\\$&');
- const wrap=(t,w,z)=>{let max=Math.max(1,Math.floor(w/(z*.78))),out=[];for(let part of String(t).split('\n')){while(part.length>max){let cut=part.lastIndexOf(' ',max);if(cut<1)cut=max;out.push(part.slice(0,cut));part=part.slice(cut).trimStart()}out.push(part)}return out};
- let widths=[40,104,...Array(p.k).fill((782-40-104-100)/p.k),100], colors=['0.13 0.32 0.38','0.19 0.37 0.26','0.36 0.26 0.47','0.52 0.31 0.15'];
+ const ctx=document.createElement('canvas').getContext('2d')
+ ctx.font='bold 100px Arial, sans-serif'
+ function wrap(text,width,size){
+   const lines=[],limit=width*96/size
+   for(let part of String(text).split('\n')){
+     while(ctx.measureText(part).width>limit&&part.length>1){
+       let lo=1,hi=part.length
+       while(hi-lo>1){
+         const mid=(hi+lo)>>1
+         if(ctx.measureText(part.slice(0,mid)).width<=limit)lo=mid
+         else hi=mid
+       }
+       const space=part.lastIndexOf(' ',lo),cut=space>0?space:lo
+       lines.push(part.slice(0,cut))
+       part=part.slice(cut).trimStart()
+     }
+     lines.push(part)
+   }
+   return lines
+ }
+ let widths=[40,...(timed?[104]:[]),...Array(p.k).fill((642-(timed?104:0))/p.k),100], colors=['0.13 0.32 0.38','0.19 0.37 0.26','0.36 0.26 0.47','0.52 0.31 0.15'];
  let z=p.k>7?7:10, title=orgTitle(),tz=29;while(wrap(title,782,tz).length>2&&tz>9)tz--;let tl=wrap(title,782,tz),hh=Math.max(65,24+tl.length*(tz+3));
- let data=p.rounds.map((r,i)=>{let cells=[String(i+1),orgTime(r.start)+' - '+orgTime(r.end),...Array.from({length:p.k},(_,j)=>r.matches[j]?.join('\n')||'-'),r.rest.join(', ')||'-'];let size=z,lines=cells.map((v,j)=>wrap(v,widths[j]-10,size));let h=Math.max(32,...lines.map(v=>v.length*(size+2)+8));while(h>530-hh-42&&size>3){size--;lines=cells.map((v,j)=>wrap(v,widths[j]-10,size));h=Math.max(32,...lines.map(v=>v.length*(size+2)+8))}return {lines,h,size}});
+ let data=p.rounds.map((r,i)=>{let cells=[String(i+1),...(timed?[orgTime(r.start)+' - '+orgTime(r.end)]:[]),...Array.from({length:p.k},(_,j)=>r.matches[j]?.join('\n')||'-'),r.rest.join(', ')||'-'];let size=z,lines=cells.map((v,j)=>wrap(v,widths[j]-10,size));let h=Math.max(32,...lines.map(v=>v.length*(size+2)+8));while(h>530-hh-42&&size>3){size--;lines=cells.map((v,j)=>wrap(v,widths[j]-10,size));h=Math.max(32,...lines.map(v=>v.length*(size+2)+8))}return {lines,h,size}});
  let batches=[],batch=[],used=hh+42;for(let r of data){if(batch.length&&used+r.h>535){batches.push(batch);batch=[];used=hh+42}batch.push(r);used+=r.h}if(batch.length)batches.push(batch);
+ // All pages share one editable title, with a printable appearance for basic readers.
+ const field=add(''),widgets=[]
+ const appearance=['0.09 0.10 0.13 rg 0 0 782 '+hh+' re f',...tl.map((v,i)=>`BT /F2 ${tz} Tf 1 1 1 rg 0 ${hh-15-tz-i*(tz+3)} Td (${clean(v)}) Tj ET`)].join('\n')
+ const resources=`<< /Font << /F2 ${bold} 0 R >> >>`
+ const ap=add(`<< /Type /XObject /Subtype /Form /BBox [0 0 782 ${hh}] /Resources ${resources} /Length ${appearance.length} >>\nstream\n${appearance}\nendstream`)
  for(let [page,batch] of batches.entries()){let c=[];const rect=(x,y,w,h,col)=>c.push(`${col} rg ${x} ${H-y-h} ${w} ${h} re f`);const txt=(x,y,t,z=11,b=false,col='0.12 0.13 0.16')=>c.push(`BT /${b?'F2':'F1'} ${z} Tf ${col} rg 1 0 0 1 ${x} ${H-y} Tm (${clean(t)}) Tj ET`);
- rect(0,0,W,hh,'0.09 0.10 0.13');rect(0,0,12,hh,'0.72 0.09 0.18');tl.forEach((v,i)=>txt(30,15+tz+i*(tz+3),v,tz,true,'1 1 1'));
+ rect(0,0,W,hh,'0.09 0.10 0.13');rect(0,0,12,hh,'0.72 0.09 0.18');const widget=add('')
+ widgets.push(widget+' 0 R')
+ const pageId=add('')
+ objs[widget]=`<< /Type /Annot /Subtype /Widget /Parent ${field} 0 R /P ${pageId} 0 R /F 4 /Rect [30 ${H-hh} 812 ${H}] /BS << /W 0 >> /MK << /BG [0.09 0.10 0.13] >> /AP << /N ${ap} 0 R >> >>`
 
- let y=hh+10,x=30;orgRows()[0].forEach((v,j)=>{rect(x,y,widths[j]-1,28,j>=2&&j<2+p.k?colors[(j-2)%4]:'0.16 0.17 0.20');wrap(j===0?'N°':v,widths[j]-10,z).forEach((l,i)=>txt(x+5,y+10+i*(z+1),l,z,true,'1 1 1'));x+=widths[j]});y+=30;
- batch.forEach((r,i)=>{let x=30;r.lines.forEach((ls,j)=>{rect(x,y,widths[j]-1,r.h-1,j===r.lines.length-1?'0.98 0.91 0.92':i%2?'0.95 0.96 0.97':'0.99 0.99 0.99');ls.forEach((l,k)=>txt(x+5,y+(r.h-ls.length*(r.size+2))/2+r.size+k*(r.size+2),l,r.size,j===0||j===r.lines.length-1));x+=widths[j]});y+=r.h});txt(30,550,'Chaque équipe rencontre toutes les autres une fois.',10);txt(740,575,`${page+1} / ${batches.length}`,9);let stream=c.join('\n');let st=add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);pages.push(add(`<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${font} 0 R /F2 ${bold} 0 R >> >> /Contents ${st} 0 R >>`));}
- objs[root]=`<< /Type /Catalog /Pages ${tree} 0 R >>`;objs[tree]=`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map(x=>x+' 0 R').join(' ')}] >>`;let out='%PDF-1.4\n', offsets=[0];for(let i=1;i<objs.length;i++){offsets.push(out.length);out+=`${i} 0 obj\n${objs[i]}\nendobj\n`}let pos=out.length;out+=`xref\n0 ${objs.length}\n0000000000 65535 f \n`+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objs.length} /Root ${root} 0 R >>\nstartxref\n${pos}\n%%EOF`;return new Blob([Uint8Array.from(out,x=>x.charCodeAt(0))],{type:'application/pdf'});
+ let y=hh+10,x=30;orgRows()[0].filter((_,j)=>timed||j!==1).forEach((v,j)=>{rect(x,y,widths[j]-1,28,j>=1+Number(timed)&&j<widths.length-1?colors[(j-1-Number(timed))%4]:'0.16 0.17 0.20');wrap(j===0?'N°':v,widths[j]-10,z).forEach((l,i)=>txt(x+5,y+10+i*(z+1),l,z,true,'1 1 1'));x+=widths[j]});y+=30;
+ batch.forEach((r,i)=>{let x=30;r.lines.forEach((ls,j)=>{rect(x,y,widths[j]-1,r.h-1,j===r.lines.length-1?'0.98 0.91 0.92':i%2?'0.95 0.96 0.97':'0.99 0.99 0.99');ls.forEach((l,k)=>txt(x+5,y+(r.h-ls.length*(r.size+2))/2+r.size+k*(r.size+2),l,r.size,j===0||j===r.lines.length-1));x+=widths[j]});y+=r.h});txt(30,550,'Chaque équipe rencontre toutes les autres une fois.',10);txt(740,575,`${page+1} / ${batches.length}`,9);let stream=c.join('\n');let st=add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);pages.push(pageId);objs[pageId]=`<< /Type /Page /Annots [${widget} 0 R] /Parent ${tree} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${font} 0 R /F2 ${bold} 0 R >> >> /Contents ${st} 0 R >>`;}
+ const da=`(/F2 0 Tf 1 1 1 rg)`
+ objs[field]=`<< /FT /Tx /T (Titre) /V (${clean(title)}) /Ff 4096 /DA ${da} /Kids [${widgets.join(' ')}] >>`
+ objs[root]=`<< /Type /Catalog /AcroForm << /DR ${resources} /DA ${da} /Fields [${field} 0 R] >> /Pages ${tree} 0 R >>`;objs[tree]=`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map(x=>x+' 0 R').join(' ')}] >>`;let out='%PDF-1.4\n', offsets=[0];for(let i=1;i<objs.length;i++){offsets.push(out.length);out+=`${i} 0 obj\n${objs[i]}\nendobj\n`}let pos=out.length;out+=`xref\n0 ${objs.length}\n0000000000 65535 f \n`+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objs.length} /Root ${root} 0 R >>\nstartxref\n${pos}\n%%EOF`;return new Blob([Uint8Array.from(out,x=>x.charCodeAt(0))],{type:'application/pdf'});
 }
 function orgDownload(){let u=URL.createObjectURL(orgPDF()),a=document.createElement('a');a.href=u;a.download='ES-Marigny-Planning.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 async function orgShare(){let f=new File([orgPDF()],'ES-Marigny-Planning.pdf',{type:'application/pdf'});if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f],title:orgTitle()});return}catch(e){if(e.name==='AbortError')return}}orgDownload();alert('PDF téléchargé : ouvre-le dans Fichiers puis Partager > WhatsApp.');}
 
-const oldPlateau44=views.Plateaux;views.Plateaux=()=>`<section class="hero"><h2>Organisateur de plateau</h2><p>Toutes les équipes se rencontrent une fois.</p><button onclick="orgOpen=!orgOpen;render()">${orgOpen?'Fermer':'Créer / consulter le planning'}</button></section>${orgOpen?`<section><label>Titre du PDF</label><input id="orgTitle" value="${esc(orgPlan?.title||'PLATEAU FOOTBALL')}" oninput="orgSaveTitle()"><label>Équipes (un nom par ligne)</label><textarea id="orgNames" rows="9" style="width:100%;box-sizing:border-box">${esc((orgPlan?.names||'ABCDEFGHI'.split('')).join('\n'))}</textarea><label>Début</label><input id="orgStart" type="time" value="${orgPlan?.start||'14:00'}"><label>Terrains</label><input id="orgFields" type="number" min="1" max="12" value="${orgPlan?.k||4}"><label>Durée du match (min)</label><input id="orgDur" type="number" min="1" value="${orgPlan?.d||12}"><label>Transition (min)</label><input id="orgGap" type="number" min="0" value="${orgPlan?.g??2}"><button class="primary wide43" onclick="orgGenerate()">Générer le planning</button></section>${orgPlan?`<section><h3>${orgPlan.rounds.length} rotations · Fin ${orgTime(orgPlan.rounds.at(-1).end)}</h3><div style="overflow-x:auto">${orgTable()}</div><div class="actions43"><button onclick="orgCSV()">Exporter CSV</button><button onclick="orgDownload()">↓ Télécharger PDF</button><button onclick="orgShare()">Partager / WhatsApp</button><button onclick="orgPrint()">Imprimer</button></div></section>`:''}`:''}${oldPlateau44()}`;
+const oldPlateau44=views.Plateaux;views.Plateaux=()=>`<section class="hero"><h2>Organisateur de plateau</h2><p>Toutes les équipes se rencontrent une fois.</p><button onclick="orgOpen=!orgOpen;render()">${orgOpen?'Fermer':'Créer / consulter le planning'}</button></section>${orgOpen?`<section><label>Titre du PDF</label><input id="orgTitle" value="${esc(orgPlan?.title||'PLATEAU FOOTBALL')}" oninput="orgSaveTitle()"><label>Équipes (un nom par ligne)</label><textarea id="orgNames" rows="9" style="width:100%;box-sizing:border-box">${esc((orgPlan?.names||'ABCDEFGHI'.split('')).join('\n'))}</textarea><label>Début</label><input id="orgStart" type="time" value="${orgPlan?.start||'14:00'}"><label>Terrains</label><input id="orgFields" type="number" min="1" max="12" value="${orgPlan?.k||4}"><label>Durée du match (min)</label><input id="orgDur" type="number" min="1" value="${orgPlan?.d||12}"><label>Transition (min)</label><input id="orgGap" type="number" min="0" value="${orgPlan?.g??2}"><button class="primary wide43" onclick="orgGenerate()">Générer le planning</button></section>${orgPlan?`<section><h3>${orgPlan.rounds.length} rotations · Fin ${orgTime(orgPlan.rounds.at(-1).end)}</h3><p>↑ ↓ pour déplacer une rotation. Utilisez « Échanger » pour permuter deux terrains dans une même rotation.</p>
+<label><input type="checkbox" id="orgTimeOption" style="width:auto" ${orgPlan.showTime===false?'':'checked'} onchange="orgPlan.showTime=this.checked;orgPreview()"> Afficher les horaires sur le PDF et à l’impression</label>
+<div id="orgPreview" style="overflow-x:auto">${orgTable(true)}</div><div class="actions43"><button onclick="orgCSV()">Exporter CSV</button><button onclick="orgDownload()">↓ Télécharger PDF</button><button onclick="orgShare()">Partager / WhatsApp</button><button onclick="orgPrint()">Imprimer</button></div></section>`:''}`:''}${oldPlateau44()}`;
 
 save();render();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></html>
